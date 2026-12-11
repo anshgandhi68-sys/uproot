@@ -910,6 +910,55 @@ def get_ttree_form(
     return awkward.forms.RecordForm(contents, common_keys, parameters=parameters)
 
 
+def normalize_grouped_keys(hasbranches, keys, full_paths):
+    """
+    Normalize ``AsGrouped`` branches in ``keys`` according to which children
+    also appear, dropping grouped branches that contain any
+    ``UnknownInterpretation`` descendant so readable children remain accessible.
+    """
+    import uproot.interpretation.grouped
+    import uproot.interpretation.identify
+
+    def has_unknown_interpretation(interp) -> bool:
+        if isinstance(interp, uproot.interpretation.identify.UnknownInterpretation):
+            return True
+        if isinstance(interp, uproot.interpretation.grouped.AsGrouped):
+            return any(
+                has_unknown_interpretation(sub) for sub in interp.subbranches.values()
+            )
+        return False
+
+    keys_set = set(keys)
+    parent_keys_to_remove = set()
+    child_keys_to_suppress = set()
+    for k in keys:
+        interp = hasbranches[k].interpretation
+        if not isinstance(interp, uproot.interpretation.grouped.AsGrouped):
+            continue
+        if has_unknown_interpretation(interp):
+            parent_keys_to_remove.add(k)
+            continue
+        if full_paths:
+            all_child_keys = [
+                f"{k}/{ck}"
+                for ck in hasbranches[k].keys(recursive=True, full_paths=True)
+            ]
+        else:
+            all_child_keys = hasbranches[k].keys(recursive=True, full_paths=False)
+        matched_children = [c for c in all_child_keys if c in keys_set]
+        if len(all_child_keys) > 0 and len(matched_children) == len(all_child_keys):
+            # Case 3: drop parent, keep individual children
+            parent_keys_to_remove.add(k)
+        elif matched_children:
+            # Case 4: keep parent, suppress the individually-matched children
+            child_keys_to_suppress.update(matched_children)
+    return [
+        k
+        for k in keys
+        if k not in parent_keys_to_remove and k not in child_keys_to_suppress
+    ]
+
+
 def damerau_levenshtein(a, b):
     """
     Calculates the Damerau-Levenshtein distance of two strings.

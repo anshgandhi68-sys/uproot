@@ -1869,33 +1869,7 @@ def _normalize_grouped_keys(ttree, common_keys, full_paths):
     """
     if isinstance(ttree, HasFields):
         return common_keys
-    common_keys_set = set(common_keys)
-    parent_keys_to_remove = set()
-    child_keys_to_suppress = set()
-    for k in common_keys:
-        if not isinstance(
-            ttree[k].interpretation,
-            uproot.interpretation.grouped.AsGrouped,
-        ):
-            continue
-        if full_paths:
-            all_child_keys = [
-                f"{k}/{ck}" for ck in ttree[k].keys(recursive=True, full_paths=True)
-            ]
-        else:
-            all_child_keys = ttree[k].keys(recursive=True, full_paths=False)
-        matched_children = [c for c in all_child_keys if c in common_keys_set]
-        if len(all_child_keys) > 0 and len(matched_children) == len(all_child_keys):
-            # Case 3: drop parent, keep individual children
-            parent_keys_to_remove.add(k)
-        elif matched_children:
-            # Case 4: keep parent, suppress the individually-matched children
-            child_keys_to_suppress.update(matched_children)
-    return [
-        k
-        for k in common_keys
-        if k not in parent_keys_to_remove and k not in child_keys_to_suppress
-    ]
+    return uproot._util.normalize_grouped_keys(ttree, common_keys, full_paths)
 
 
 def _base_form_of(ttree, common_keys, ak_add_doc, form_mapping):
